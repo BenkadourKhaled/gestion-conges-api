@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  # Base de données PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: gestion-conges-postgres
+    environment:
+      POSTGRES_DB: gestion_conges
+      POSTGRES_USER: gestion_user
+      POSTGRES_PASSWORD: gestion_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./src/main/resources/data.sql:/docker-entrypoint-initdb.d/data.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - gestion-conges-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gestion_user -d gestion_conges"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Application Spring Boot
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gestion-conges-app
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/gestion_conges
+      SPRING_DATASOURCE_USERNAME: gestion_user
+      SPRING_DATASOURCE_PASSWORD: gestion_password
+      JWT_SECRET: ${JWT_SECRET:-MySecretKeyForGestionCongesApplicationVeryLongSecretKey2024}
+    ports:
+      - "8080:8080"
+    networks:
+      - gestion-conges-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # PgAdmin (optionnel - pour administration de la base de données)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: gestion-conges-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@agence.dz
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"
+    networks:
+      - gestion-conges-network
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  gestion-conges-network:
+    driver: bridge
